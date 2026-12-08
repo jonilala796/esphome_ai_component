@@ -176,14 +176,19 @@ void AnalogReader::setup() {
 
     ESP_LOGI(TAG, "Allocating persistent buffer: %u bytes (%dx%d)",
              static_cast<uint32_t>(this->persistent_buffer_size_), this->img_width_, this->img_height_);
-    this->persistent_buffer_.reset(
-        static_cast<uint8_t *>(heap_caps_malloc(this->persistent_buffer_size_, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
+    // esp_new_jpeg rejects an output buffer that is not 16-byte aligned ("Output buffer address is not 16-byte
+    // aligned"). A plain heap_caps_malloc() only guarantees 4/8 bytes, so depending on the allocation order at boot
+    // the persistent buffer was unusable and every frame fell back to a second full-size dynamic buffer, which
+    // exhausted PSRAM next to the meter reader's own decode buffer. FreeDeleter releases it with heap_caps_free().
+    this->persistent_buffer_.reset(static_cast<uint8_t *>(
+        heap_caps_aligned_alloc(16, this->persistent_buffer_size_, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
 
     if (this->persistent_buffer_) {
       ESP_LOGI(TAG, "Success: Buffer allocated in PSRAM");
     } else {
       ESP_LOGW(TAG, "Failed to allocate in PSRAM, falling back to internal RAM");
-      this->persistent_buffer_.reset(static_cast<uint8_t *>(malloc(this->persistent_buffer_size_)));
+      this->persistent_buffer_.reset(
+          static_cast<uint8_t *>(heap_caps_aligned_alloc(16, this->persistent_buffer_size_, MALLOC_CAP_8BIT)));
     }
 
     if (this->persistent_buffer_) {
