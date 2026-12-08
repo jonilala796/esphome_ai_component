@@ -7,6 +7,7 @@
 
 #include "flashlight_coordinator.h"
 #include "value_validator_coordinator.h"
+#include <esp_heap_caps.h>
 #include <vector>
 #include <mutex>
 #include <atomic>
@@ -186,7 +187,7 @@ class AnalogReader : public PollingComponent, public esphome::camera::CameraList
 
   // Persistent Buffer (RAII managed)
   struct FreeDeleter {
-    void operator()(uint8_t *ptr) const { free(ptr); }
+    void operator()(uint8_t *ptr) const { heap_caps_free(ptr); }  // buffer comes from heap_caps_aligned_alloc()
   };
   // Thread-safety invariant: persistent_buffer_ is only accessed from the ESPHome main
   // loop task (setup()/update()/process_image* run on the main task). No locks required;
